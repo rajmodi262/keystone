@@ -1,8 +1,6 @@
 import { db } from "@/lib/db";
-import { embed, toVectorLiteral } from "@/lib/ai";
-import { chunkText } from "@/lib/chunk";
-import { extractRefs } from "@/lib/refs";
 import { detectConflicts } from "./conflicts";
+import { embedText, writeIndex, WRITE_TX } from "./ingest";
 
 function bumpRevision(rev: string): string {
   if (/^[A-Za-z]$/.test(rev)) {
@@ -29,46 +27,18 @@ export async function reviseDocument(
 
   const newRevision = revision?.trim() || bumpRevision(doc.revision);
 
-  // Replace the document's derived data.
-  await db.documentChunk.deleteMany({ where: { documentId } });
-  await db.reference.deleteMany({ where: { fromDocId: documentId } });
-  await db.document.update({
-    where: { id: documentId },
-    data: { rawText, revision: newRevision },
-  });
+  const embedded = await embedText(rawText);
 
-  // Outgoing references -> edges.
-  const codes = extractRefs(rawText, doc.code);
-  if (codes.length) {
-    const targets = await db.document.findMany({
-      where: { projectId: doc.projectId, code: { in: codes } },
-      select: { id: true, code: true },
+  // Replace the text and everything derived from it, or nothing at all.
+  await db.$transaction(async (tx) => {
+    await tx.documentChunk.deleteMany({ where: { documentId } });
+    await tx.reference.deleteMany({ where: { fromDocId: documentId } });
+    await tx.document.update({
+      where: { id: documentId },
+      data: { rawText, revision: newRevision },
     });
-    const byCode = new Map(targets.map((t) => [t.code.toUpperCase(), t.id]));
-    await db.reference.createMany({
-      data: codes.map((c) => ({
-        projectId: doc.projectId,
-        fromDocId: documentId,
-        toCode: c,
-        toDocId: byCode.get(c.toUpperCase()) ?? null,
-      })),
-    });
-  }
-
-  // Re-chunk + embed.
-  const chunks = chunkText(rawText);
-  if (chunks.length) {
-    const vectors = await embed(chunks);
-    for (let i = 0; i < chunks.length; i++) {
-      const row = await db.documentChunk.create({
-        data: { documentId, idx: i, content: chunks[i] },
-        select: { id: true },
-      });
-      await db.$executeRaw`UPDATE "DocumentChunk" SET embedding = ${toVectorLiteral(
-        vectors[i],
-      )}::vector WHERE id = ${row.id}`;
-    }
-  }
+    await writeIndex(tx, { ...doc, rawText }, embedded);
+  }, WRITE_TX);
 
   const conflicts = await detectConflicts(doc.projectId);
 

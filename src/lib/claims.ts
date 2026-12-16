@@ -18,6 +18,7 @@ export interface Claim {
   unitKey: string;
   raw: string;
   context: string;
+  subject: string; // the rest of the clause the value sits in
 }
 
 export function extractClaims(text: string): Claim[] {
@@ -36,9 +37,41 @@ export function extractClaims(text: string): Claim[] {
       unitKey: normalizeUnit(m[2]),
       raw: m[0].replace(/\s+/g, " "),
       context,
+      subject: clauseAround(text, m.index, m[0].length),
     });
   }
   return out;
+}
+
+// The text on both sides of a value, up to the nearest clause end.
+function clauseAround(text: string, at: number, length: number): string {
+  const before = text.slice(Math.max(0, at - 120), at).split(/[.;]\s|\n/).pop() ?? "";
+  const after = text.slice(at + length, at + length + 60).split(/[.;]\s|[.;]?\n/)[0];
+  return `${before} ${after}`;
+}
+
+// Words that describe a requirement without saying what it applies to.
+const GENERIC = new Set(
+  ("the and for with per all any not than from are shall must should will minimum maximum " +
+    "least most achieve provide provided unless noted otherwise note section drawing sheet " +
+    "specification spec detail see refer type size thickness thick width height depth length " +
+    "spacing strength rating rated value required day days hour hours minute minutes min max " +
+    "mpa kpa psi").split(" "),
+);
+
+function subjectWords(text: string): string[] {
+  return (text.toLowerCase().match(/[a-z]{3,}/g) ?? [])
+    .map((w) => w.replace(/s$/, ""))
+    .filter((w) => !GENERIC.has(w));
+}
+
+// Do two claims talk about the same thing? A 50 mm pipe and a 200 mm wall share
+// a unit, not a subject. Values with no subject word at all are not compared.
+// shortcut: exact words only, so "slab" and "floor plate" are missed; the LLM
+// pass in conflicts.ts covers those when a key is set.
+export function sameSubject(a: Claim, b: Claim): boolean {
+  const words = new Set(subjectWords(a.subject));
+  return subjectWords(b.subject).some((w) => words.has(w));
 }
 
 export function inferTopic(unitKey: string, context: string): string {

@@ -91,8 +91,9 @@ Sign in with the seeded account: **demo@keystone.dev** / **password123**, then o
 
 - **Multi-tenant workspaces** — organizations, members, role-based access (Owner / Architect / Engineer / Contractor / Client)
 - **Documents** — drawings, specs, and RFIs; chunked, embedded into pgvector, cross-referenced into a graph
+- **IFC models** — upload a building model and get counts, lengths, areas and volumes per element type. Uses the model's own quantities, measures missing volumes from the 3D shape, and marks partial totals ("1 of 2"). Parsed in the browser; try `public/sample-model.ifc`. Not covered yet: prices, classification codes, and comparing two revisions of a model
 - **Impact graph** — interactive blast-radius visualization; click any document to trace what it affects
-- **Conflict detection** — flags graph-adjacent documents that assert different values for the same unit
+- **Conflict detection** — flags graph-adjacent documents that assert different values for the same subject and unit. A resolved or dismissed conflict stays closed until one of its values changes
 - **Ask your project** — conflict-aware Q&A with citations
 - **MCP server** — exposes project tools (`ask_project`, `search_documents`, `list_conflicts`, …) to any MCP client
 

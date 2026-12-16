@@ -29,6 +29,8 @@
   "dependencies": {
     "@auth/prisma-adapter": "^2.11.2",
     "@dagrejs/dagre": "^3.0.0",
+    "@fontsource-variable/jetbrains-mono": "5.3.1",
+    "@fontsource-variable/space-grotesk": "5.3.1",
     "@modelcontextprotocol/sdk": "^1.29.0",
     "@prisma/client": "^6.19.3",
     "@tanstack/react-query": "^5.101.0",
@@ -50,6 +52,7 @@
     "tailwindcss-animate": "^1.0.7",
     "tesseract.js": "^7.0.0",
     "unpdf": "^1.6.2",
+    "web-ifc": "0.0.81",
     "zod": "^4.4.3"
   },
   "devDependencies": {

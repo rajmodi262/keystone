@@ -1,10 +1,10 @@
 import { db } from "@/lib/db";
-import { extractClaims, inferTopic } from "@/lib/claims";
+import { extractClaims, inferTopic, sameSubject } from "@/lib/claims";
 import { chat, hasLLM } from "@/lib/ai";
 
 // Only authoritative documents are conflict "parties". RFIs *ask about*
 // conflicts; they aren't a source of truth, so they never count as a side.
-const PARTY_DISCIPLINES = ["SPEC", "STRUCT", "ARCH", "MECH", "ELEC", "CIVIL"];
+export const PARTY_DISCIPLINES = ["SPEC", "STRUCT", "ARCH", "MECH", "ELEC", "CIVIL"];
 const MAX_LLM_PAIRS = 12;
 
 type Candidate = {
@@ -68,8 +68,14 @@ async function llmConflicts(
   }
 }
 
-// Recompute conflicts for a project. Two graph-adjacent documents that assert
-// different values for the same unit are flagged (heuristic), plus LLM-detected
+// Identity of a contradiction: which document says which value, in any order.
+// A user's RESOLVED / DISMISSED decision holds for as long as this is unchanged.
+function signature(c: Pick<Candidate, "docAId" | "docBId" | "valueA" | "valueB">) {
+  return [`${c.docAId}:${c.valueA}`, `${c.docBId}:${c.valueB}`].sort().join("|");
+}
+
+// Recompute conflicts for a project and return the open ones. Two graph-adjacent documents that assert
+// different values for the same subject and unit are flagged (heuristic), plus LLM-detected
 // textual contradictions when a key is set. Requiring an edge keeps precision up.
 export async function detectConflicts(projectId: string) {
   const [docs, edges] = await Promise.all([
@@ -113,7 +119,7 @@ export async function detectConflicts(projectId: string) {
         let pair: [(typeof av)[0], (typeof bv)[0]] | null = null;
         for (const x of av)
           for (const y of bv)
-            if (x.value !== y.value) {
+            if (x.value !== y.value && sameSubject(x, y)) {
               pair = [x, y];
               break;
             }
@@ -145,14 +151,21 @@ export async function detectConflicts(projectId: string) {
     return true;
   });
 
-  await db.conflict.deleteMany({ where: { projectId } });
-  const created = [];
-  for (const c of unique) {
-    created.push(
-      await db.conflict.create({
-        data: { projectId, status: "OPEN", ...c },
-      }),
-    );
-  }
-  return created;
+  return db.$transaction(async (tx) => {
+    const existing = await tx.conflict.findMany({ where: { projectId } });
+    const found = new Set(unique.map(signature));
+    const known = new Set(existing.map(signature));
+
+    await tx.conflict.deleteMany({
+      where: {
+        id: { in: existing.filter((c) => !found.has(signature(c))).map((c) => c.id) },
+      },
+    });
+    await tx.conflict.createMany({
+      data: unique
+        .filter((c) => !known.has(signature(c)))
+        .map((c) => ({ projectId, ...c })),
+    });
+    return tx.conflict.findMany({ where: { projectId, status: "OPEN" } });
+  });
 }

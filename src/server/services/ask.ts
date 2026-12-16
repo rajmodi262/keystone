@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { embed, toVectorLiteral, chat, hasLLM } from "@/lib/ai";
-import { extractClaims, inferTopic } from "@/lib/claims";
+import { extractClaims, inferTopic, sameSubject, type Claim } from "@/lib/claims";
+import { PARTY_DISCIPLINES } from "./conflicts";
 import {
   classifySeverity,
   recommendGoverning,
@@ -102,29 +103,22 @@ export async function answerQuestion(
 
   // Conflict-aware step: cluster numeric claims across the retrieved evidence.
   // Authoritative docs only (RFIs restate the conflict, so they're excluded).
-  type Hit = {
+  type Hit = Claim & {
     code: string;
     revision: string;
     discipline: string;
     documentId: string;
-    value: number;
-    raw: string;
-    context: string;
-    unitKey: string;
   };
   const hits: Hit[] = [];
   for (const r of rows) {
-    if (r.discipline === "RFI") continue;
+    if (!PARTY_DISCIPLINES.includes(r.discipline)) continue;
     for (const cl of extractClaims(r.content)) {
       hits.push({
         code: r.code,
         revision: r.revision,
         discipline: r.discipline,
         documentId: r.documentId,
-        value: cl.value,
-        raw: cl.raw,
-        context: cl.context,
-        unitKey: cl.unitKey,
+        ...cl,
       });
     }
   }
@@ -144,7 +138,7 @@ export async function answerQuestion(
       let b: Hit | null = null;
       for (const x of arr) {
         for (const y of arr) {
-          if (x.documentId !== y.documentId && x.value !== y.value) {
+          if (x.documentId !== y.documentId && x.value !== y.value && sameSubject(x, y)) {
             a = x;
             b = y;
             break;
