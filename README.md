@@ -36,6 +36,83 @@ The sign-in for the demo is in the [full description](docs/FULL_README.md). 68 t
 
 TypeScript, Next.js, tRPC, Prisma, PostgreSQL with pgvector, Docker.
 
+## Data model
+
+The main tables, from [`prisma/schema.prisma`](prisma/schema.prisma).
+
+```mermaid
+erDiagram
+  Organization ||--o{ Membership : has
+  User ||--o{ Membership : has
+  Organization ||--o{ Project : has
+  Project ||--o{ Document : has
+  Document ||--o{ DocumentChunk : has
+  Document ||--o{ Reference : has
+  Project ||--o{ Reference : has
+  Project ||--o{ Rfi : has
+  Document ||--o{ Conflict : has
+  Project ||--o{ Conflict : has
+  User {
+    string id
+    string name
+    string email
+    datetime emailVerified
+    string image
+  }
+  Organization {
+    string id
+    string name
+    string slug
+    datetime createdAt
+  }
+  Membership {
+    string id
+    string userId
+    string orgId
+  }
+  Project {
+    string id
+    string orgId
+    string name
+    string code
+    datetime createdAt
+  }
+  Document {
+    string id
+    string projectId
+    string code
+    string title
+    string revision
+  }
+  DocumentChunk {
+    string id
+    string documentId
+    int idx
+    string content
+  }
+  Reference {
+    string id
+    string projectId
+    string fromDocId
+    string toCode
+    string toDocId
+  }
+  Rfi {
+    string id
+    string projectId
+    int number
+    string question
+    string answer
+  }
+  Conflict {
+    string id
+    string projectId
+    string topic
+    string question
+    string docAId
+  }
+```
+
 ## Limits
 
 - It was tried on a small demo project only, with a conflict planted on purpose.
