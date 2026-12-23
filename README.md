@@ -116,7 +116,10 @@ erDiagram
 ## Limits
 
 - It was tried on a small demo project only, with a conflict planted on purpose.
-- It finds conflicts in values with units. It does not understand drawings as pictures.
+- Without a language model it compares values only in the same unit, and only between documents that name each other. It does not convert units (2 hours and 90 minutes are not compared) and it can raise false alarms.
+- The advice on which document governs also compares revision letters of different documents. Check it by hand.
+- A question can return a conflict on another subject if both documents are among the best matches.
+- It does not understand drawings as pictures.
 - Prices and a comparison of two model versions are not covered.
 
 Licence: [MIT](LICENSE)
